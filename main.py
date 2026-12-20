@@ -48,7 +48,15 @@ async def _enrichment_worker():
     """Periodically enrich customers whose waiting window has passed (see process_pending_enrichment)."""
     while True:
         try:
-            await run_in_threadpool(process_pending_enrichment)
+            for _ in range(25):
+                stats = await run_in_threadpool(process_pending_enrichment)
+                claimed = (
+                    sum(stats.get(k, 0) for k in ("enriched", "gave_up_versium", "requeued", "skipped"))
+                    if isinstance(stats, dict)
+                    else 0
+                )
+                if claimed < ENRICH_BATCH:
+                    break
         except Exception as e:
             log.exception("Deferred enrichment run failed: %s", type(e).__name__)
         await asyncio.sleep(ENRICH_WORKER_INTERVAL_SECONDS)
@@ -130,7 +138,18 @@ TRIPLESEAT_API = os.getenv("TRIPLESEAT_API", "https://api.tripleseat.com/v1")
 # 0 = enrich inside the webhook, as before (also the switch-back if anything goes wrong).
 ENRICH_DELAY_MINUTES = int(os.getenv("ENRICH_DELAY_MINUTES", "15"))
 ENRICH_MAX_ATTEMPTS = 5            # Versium failures retried 15, 30, 45, 60 min later, then given up (nightly catch-up)
-ENRICH_WORKER_INTERVAL_SECONDS = max(60, int(os.getenv("ENRICH_WORKER_INTERVAL_SECONDS", "900")))
+def _parse_enrich_worker_interval(raw: Optional[str], default: int = 900) -> int:
+    text = (raw or "").strip()
+    if not text:
+        return default
+    try:
+        return max(60, int(text))
+    except ValueError:
+        log.warning("Invalid ENRICH_WORKER_INTERVAL_SECONDS=%r; defaulting to %ss", raw, default)
+        return default
+
+
+ENRICH_WORKER_INTERVAL_SECONDS = _parse_enrich_worker_interval(os.getenv("ENRICH_WORKER_INTERVAL_SECONDS"))
 ENRICH_BATCH = 20                  # customers per worker run
 
 # The live Meta Custom Audiences (non-Detroit). The env var names are historical: AUDIENCE_PG1_CORP is the

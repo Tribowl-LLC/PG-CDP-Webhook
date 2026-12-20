@@ -45,7 +45,7 @@ logging.getLogger("uvicorn.access").addFilter(_RedactKeyInAccessLog())
 
 
 async def _enrichment_worker():
-    """Every minute: enrich customers whose waiting window has passed (see process_pending_enrichment)."""
+    """Periodically enrich customers whose waiting window has passed (see process_pending_enrichment)."""
     while True:
         try:
             await run_in_threadpool(process_pending_enrichment)
@@ -130,7 +130,7 @@ TRIPLESEAT_API = os.getenv("TRIPLESEAT_API", "https://api.tripleseat.com/v1")
 # 0 = enrich inside the webhook, as before (also the switch-back if anything goes wrong).
 ENRICH_DELAY_MINUTES = int(os.getenv("ENRICH_DELAY_MINUTES", "15"))
 ENRICH_MAX_ATTEMPTS = 5            # Versium failures retried 15, 30, 45, 60 min later, then given up (nightly catch-up)
-ENRICH_WORKER_INTERVAL_SECONDS = 60
+ENRICH_WORKER_INTERVAL_SECONDS = max(60, int(os.getenv("ENRICH_WORKER_INTERVAL_SECONDS", "900")))
 ENRICH_BATCH = 20                  # customers per worker run
 
 # The live Meta Custom Audiences (non-Detroit). The env var names are historical: AUDIENCE_PG1_CORP is the
